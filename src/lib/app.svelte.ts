@@ -44,6 +44,8 @@ export const app = $state({
   paused: false,
   score: 0,
   best: 0,
+  /** this run has passed the chart's previous best */
+  record: false,
   date: '',
   price: 0,
   up: true,

@@ -3,7 +3,7 @@
   import { fly } from 'svelte/transition';
   import { app, type Screen } from './lib/app.svelte.ts';
   import { Engine } from './lib/engine.ts';
-  import { loadManifest } from './data/load.ts';
+  import { loadCandles, loadManifest } from './data/load.ts';
   import { TF_LABELS, tierFor, type StockMeta, type Timeframe } from './data/manifest.ts';
   import { fmtPct, fmtPrice } from './lib/format.ts';
   import { prefersReducedMotion } from './lib/motion.ts';
@@ -80,7 +80,7 @@
     audio.unlock();
     app.loading = stock.symbol;
     try {
-      const candles = await engine.load(stock, tf);
+      const candles = await loadCandles(stock.symbol, tf);
       // only start if the player is still waiting on this exact chart
       const waiting = () => app.screen === 'picker' && app.loading === stock.symbol;
       if (!waiting()) return;
@@ -160,6 +160,12 @@
     if (app.screen !== 'game') return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.isContentEditable)) return;
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      if (app.phase === 'playing' && !app.paused) engine.pause();
+      else if (!e.repeat) history.back();
+      return;
+    }
     if (app.death) {
       if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR') {
         if (t?.tagName === 'BUTTON' && e.code !== 'KeyR') return; // let a focused button act
@@ -170,7 +176,7 @@
     }
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
-      engine.tap();
+      if (!e.repeat) engine.tap(); // a held key is one flap, like a held finger
     }
   }
 </script>
@@ -183,10 +189,10 @@
   bind:this={sceneCanvas}
   aria-label={app.screen === 'game' ? 'Game. Tap, click or press Space to fly.' : undefined}
   aria-hidden={app.screen !== 'game'}
-  onpointerdown={(e) => { if (app.screen === 'game') { e.preventDefault(); engine.tap(); } }}
+  onpointerdown={(e) => { if (app.screen === 'game' && e.button === 0) { e.preventDefault(); engine.tap(); } }}
 ></canvas>
 
-<div class="veil" class:on={veil}></div>
+<div class={['veil', { on: veil }]}></div>
 
 <div class="ui">
   {#if app.failed}

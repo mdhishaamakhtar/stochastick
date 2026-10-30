@@ -31,7 +31,7 @@
 <div class="hud" transition:fade={{ duration: 200 }}>
   <div class="top">
     <button class="icon-btn" type="button" aria-label="Back to charts" onclick={(e) => { e.currentTarget.blur(); onback(); }}><Icon name="back" /></button>
-    <div class="scoreblock" class:gone={app.death}>
+    <div class={['scoreblock', { gone: app.death, record: app.record }]}>
       {#key app.score}<span class="score">{app.score}</span>{/key}
       <span class="label data">{app.stock?.symbol ?? ''} · {TF_LABELS[app.tf]}{tier ? ` · ${tier}` : ''}</span>
     </div>
@@ -42,16 +42,16 @@
 
   {#if (app.phase === 'ready' || app.paused) && !app.death}
     <div class="ready" transition:fly={{ y: 8, duration: 300, easing: cubicOut }}>
-      <p class="prompt"><span class="touch">Tap to fly</span><span class="mouse">Click or press Space to fly</span></p>
+      <p class="prompt">{#if app.paused}<span class="held">Paused</span>{/if}<span class="touch">Tap to fly</span><span class="mouse">Click or press Space to fly</span></p>
       <!-- the fighter can be swapped before a run, never mid-flight -->
       {#if !app.paused}<FighterChip value={app.fighter} onchange={onfighter} />{/if}
     </div>
   {/if}
 
-  <div class="strip panel glass" class:gone={app.death}>
+  <div class={['strip panel glass', { gone: app.death }]}>
     <div class="row">
       <span class="data date">{app.date}</span>
-      <span class="data px" class:up={app.up} class:down={!app.up}>{app.price ? fmtPrice(app.price, app.stock?.index) : ''}</span>
+      <span class={['data px', app.up ? 'up' : 'down']}>{app.price ? fmtPrice(app.price, app.stock?.index) : ''}</span>
     </div>
     <div class="chart" bind:clientWidth={chartW}>
     <svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
@@ -71,7 +71,7 @@
      the score and chart step aside because the card repeats them */
   /* Blur over a canvas that changes every frame is the most expensive thing
      a phone can do, so the HUD trades frost for denser plum during play. */
-  .hud { position: fixed; inset: 0; pointer-events: none; z-index: 2; --frost: none; --glass: rgba(28, 12, 40, 0.66); }
+  .hud { position: fixed; inset: 0; pointer-events: none; z-index: 2; --frost: none; --glass: rgba(28, 12, 40, 0.8); }
   .hud button { pointer-events: auto; }
   .top {
     position: absolute; left: var(--gutter); right: var(--gutter); top: max(var(--pad), env(safe-area-inset-top));
@@ -94,6 +94,7 @@
     text-shadow: 0 3px 28px rgba(20, 8, 30, 0.4);
     animation: bump 260ms var(--ease);
   }
+  .record .score { color: var(--rim); }
   @keyframes bump { from { transform: scale(1.12); } }
   .label {
     font-size: 11.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cream-2);
@@ -116,6 +117,7 @@
     animation: breathe 2.2s ease-in-out infinite;
   }
   @keyframes breathe { 50% { border-color: rgba(255, 178, 140, 0.55); } }
+  .held { color: var(--rim); margin-right: 10px; }
   .mouse { display: none; }
   @media (hover: hover) and (pointer: fine) { .touch { display: none; } .mouse { display: inline; } }
 

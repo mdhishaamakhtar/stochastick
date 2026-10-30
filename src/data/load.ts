@@ -5,7 +5,7 @@ import type { Candle } from './types.ts';
 export async function loadManifest(): Promise<Manifest> {
   const res = await fetch('/data/manifest.json');
   if (!res.ok) throw new Error(`manifest: HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as Manifest;
 }
 
 async function fetchCandles(symbol: string, tf: Timeframe): Promise<Candle[]> {

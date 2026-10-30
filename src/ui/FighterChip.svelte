@@ -10,7 +10,7 @@
 
 <button class="chip" type="button" aria-label="Fly as the {other} instead" title="Switch to {other}"
   onclick={(e) => { e.currentTarget.blur(); onchange(other); }}>
-  <canvas use:paintFighter={value} aria-hidden="true"></canvas>
+  <canvas {@attach paintFighter(value)} aria-hidden="true"></canvas>
   <span class="swap" aria-hidden="true"><Icon name="shuffle" size={9} /></span>
 </button>
 
@@ -25,7 +25,7 @@
     pointer-events: auto;
     transition: border-color 160ms var(--ease), transform 120ms var(--ease);
   }
-  .chip:hover { border-color: var(--line-2); }
+  @media (hover: hover) { .chip:hover { border-color: var(--line-2); } }
   .chip:active { transform: scale(0.94); }
   canvas { width: 24px; height: 24px; }
   .swap {

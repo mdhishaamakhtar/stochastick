@@ -1,13 +1,12 @@
-export type Timeframe = '15m' | '1h' | '1d' | '1wk';
+export const TIMEFRAMES = ['15m', '1h', '1d', '1wk'] as const;
+export type Timeframe = (typeof TIMEFRAMES)[number];
 
-export const TIMEFRAMES: Timeframe[] = ['15m', '1h', '1d', '1wk'];
-
-export const TF_LABELS: Record<Timeframe, string> = {
+export const TF_LABELS = {
   '15m': '15 Min',
   '1h': '1 Hour',
   '1d': 'Daily',
   '1wk': 'Weekly',
-};
+} as const satisfies Record<Timeframe, string>;
 
 export const TIERS = ['Easy', 'Medium', 'Hard', 'Brutal'] as const;
 export type Tier = (typeof TIERS)[number];

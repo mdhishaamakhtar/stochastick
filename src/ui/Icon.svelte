@@ -1,5 +1,5 @@
 <script lang="ts">
-  type Name = 'back' | 'sound' | 'muted' | 'share' | 'copy' | 'search' | 'shuffle' | 'close' | 'retry' | 'sort';
+  type Name = 'back' | 'sound' | 'muted' | 'share' | 'copy' | 'search' | 'shuffle' | 'retry' | 'sort';
   let { name, size = 20 }: { name: Name; size?: number } = $props();
 </script>
 
@@ -26,8 +26,6 @@
   {:else if name === 'shuffle'}
     <path d="M4 7h3.5c4 0 5 10 9 10H20M4 17h3.5c1.6 0 2.7-1.6 3.6-3.4M13 10.4c.9-1.8 2-3.4 3.5-3.4H20" />
     <path d="M17.5 4.5L20 7l-2.5 2.5M17.5 14.5L20 17l-2.5 2.5" />
-  {:else if name === 'close'}
-    <path d="M6 6l12 12M18 6L6 18" />
   {:else if name === 'retry'}
     <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4" />
   {/if}

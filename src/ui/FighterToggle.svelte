@@ -7,6 +7,15 @@
     { id: 'bull', name: 'Bull', line: 'Charges the rally' },
     { id: 'bear', name: 'Bear', line: 'Outlives the crash' },
   ];
+
+  /** Radio-group keys: with two options, every arrow means the other one. */
+  function onKey(e: KeyboardEvent) {
+    if (!e.key.startsWith('Arrow')) return;
+    e.preventDefault();
+    onchange(value === 'bull' ? 'bear' : 'bull');
+    const button = e.currentTarget as HTMLElement;
+    ((button.nextElementSibling ?? button.previousElementSibling) as HTMLElement).focus();
+  }
 </script>
 
 <div class="track" role="radiogroup" aria-label="Choose your fighter">
@@ -15,10 +24,12 @@
       type="button"
       role="radio"
       aria-checked={value === o.id}
-      class:on={value === o.id}
+      tabindex={value === o.id ? 0 : -1}
+      class={{ on: value === o.id }}
       onclick={() => onchange(o.id)}
+      onkeydown={onKey}
     >
-      <canvas use:paintFighter={o.id} aria-hidden="true"></canvas>
+      <canvas {@attach paintFighter(o.id)} aria-hidden="true"></canvas>
       <span class="text">
         <span class="name">{o.name}</span>
         <span class="line">{o.line}</span>
@@ -34,7 +45,7 @@
     text-align: left;
     transition: background-color 200ms var(--ease), box-shadow 200ms var(--ease);
   }
-  button:hover { background: var(--glass-hover); }
+  @media (hover: hover) { button:hover { background: var(--glass-hover); } }
   button.on {
     background: rgba(255, 238, 226, 0.15);
     box-shadow: inset 0 0 0 1px rgba(255, 226, 210, 0.22), 0 6px 18px rgba(12, 4, 20, 0.25);

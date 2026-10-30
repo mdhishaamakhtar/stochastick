@@ -17,12 +17,36 @@ uniform float uSun;
 uniform float uHorizon;
 uniform float uDrift;
 uniform vec3 uSunDisc; // x, y, radius in device px (top-left origin)
+uniform float uDpr;
 out vec4 outColor;
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
+}
+// Integer hash for the stars: the cheap one above repeats on whole numbers,
+// which lined them up in rows and pairs.
+uvec2 pcg(uvec2 v) {
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+  v ^= v >> 16u;
+  v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+  return v ^ (v >> 16u);
+}
+// One soft, round star at a random spot in each 26px cell; most stay faint.
+float stars(vec2 px, float time) {
+  vec2 g = px / 26.0, id = floor(g);
+  uvec2 a = pcg(uvec2(id)), b = pcg(a);
+  vec2 pos = 0.12 + 0.76 * vec2(a & 0xffffu) / 65535.0;
+  float pick = float(b.x & 0xffffu) / 65535.0, phase = float(b.y & 0xffffu) / 65535.0;
+  float mag = pow(pick, 5.0);
+  float d = length((g - id - pos) * 26.0);
+  float size = 0.55 + 0.95 * mag;
+  float body = 1.0 - smoothstep(size * 0.4, size + 0.6, d);
+  float halo = exp(-d * 0.9) * mag * 0.35;
+  float twinkle = 0.72 + 0.28 * sin(time * (0.8 + phase * 2.2) + phase * 60.0);
+  return (body * (0.22 + 0.78 * mag) + halo) * twinkle * step(0.28, pick);
 }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -71,10 +95,7 @@ void main() {
   col = mix(col, sunCol, disc);
 
   float sv = (1.0 - smoothstep(0.12, 0.5, t)) * (1.0 - uSun * 0.7);
-  vec2 cell = floor(fc / 3.0);
-  float h = hash(cell);
-  float star = step(0.9968, h) * (0.55 + 0.45 * sin(uTime * (1.5 + h * 3.0) + h * 60.0));
-  col += star * sv * 0.85;
+  if (sv > 0.0) col += vec3(1.0, 0.95, 0.9) * stars(fc / uDpr, uTime) * sv * (1.0 - disc);
 
   col += (hash(fc + fract(uTime) * 91.7) - 0.5) / 255.0 * 1.6;
   outColor = vec4(col, 1.0);
@@ -83,7 +104,6 @@ void main() {
 export class Sky {
   private gl: WebGL2RenderingContext | null;
   private u: Record<string, WebGLUniformLocation | null> = {};
-  private w = 1;
   private h = 1;
   private dpr = 1;
   maxDpr = 1.25;
@@ -138,13 +158,12 @@ export class Sky {
     const loc = gl.getAttribLocation(prog, 'p');
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ['uRes', 'uTime', 'uSun', 'uHorizon', 'uDrift', 'uSunDisc']) this.u[n] = gl.getUniformLocation(prog, n);
+    for (const n of ['uRes', 'uTime', 'uSun', 'uHorizon', 'uDrift', 'uSunDisc', 'uDpr']) this.u[n] = gl.getUniformLocation(prog, n);
   }
 
   resize(cssW: number, cssH: number): void {
-    // The sky is soft; one sample per CSS pixel is plenty and keeps phones cool.
+    // The sky is soft; barely more than one sample per CSS pixel keeps phones cool.
     this.dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr);
-    this.w = cssW;
     this.h = cssH;
     this.canvas.width = Math.round(cssW * this.dpr);
     this.canvas.height = Math.round(cssH * this.dpr);
@@ -158,12 +177,11 @@ export class Sky {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.uniform2f(this.u.uRes!, this.canvas.width, this.canvas.height);
     gl.uniform1f(this.u.uTime!, time);
+    gl.uniform1f(this.u.uDpr!, k);
     gl.uniform1f(this.u.uSun!, sun);
     gl.uniform1f(this.u.uHorizon!, horizon / this.h);
     gl.uniform1f(this.u.uDrift!, drift);
     gl.uniform3f(this.u.uSunDisc!, sunX * k, sunY * k, sunR * k);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-
-  get width(): number { return this.w; }
 }

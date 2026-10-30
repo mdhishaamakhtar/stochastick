@@ -19,7 +19,7 @@
     onshare: () => void;
     oncopy: () => void;
     sharing: boolean;
-    index?: boolean;
+    index?: boolean | undefined;
     fighter: Fighter;
     onfighter: (f: Fighter) => void;
   } = $props();
@@ -40,13 +40,14 @@
     return { x: (i / Math.max(1, n - 1)) * W, y: 4 + (1 - (info.chart[i] ?? 0.5)) * (H - 8) };
   });
 
-  /** Blur-and-rise in: the card condenses out of the haze. */
+  /** The card rises out of the haze. Opacity and transform only: animating a blur
+   *  over frosted glass re-renders both every frame, right as the run ends. */
   function condense(_: Element, { duration = 520 } = {}) {
     return {
       duration,
       css: (t: number) => {
         const e = cubicOut(t);
-        return `opacity:${e};transform:translateY(${(1 - e) * 22}px) scale(${0.96 + 0.04 * e});filter:blur(${(1 - e) * 10}px)`;
+        return `opacity:${e};transform:translateY(${(1 - e) * 22}px) scale(${0.96 + 0.04 * e})`;
       },
     };
   }
@@ -75,7 +76,7 @@
         <path d={path} class="after" />
         <path d={path} class="run" clip-path="url(#run)" />
       </svg>
-      <span class="mark" class:up={info.up} class:down={!info.up} style="left: {(at.x / W) * 100}%; top: {(at.y / H) * 100}%"></span>
+      <span class={['mark', info.up ? 'up' : 'down']} style="left: {(at.x / W) * 100}%; top: {(at.y / H) * 100}%"></span>
     </div>
 
     <p class="move data">
@@ -83,14 +84,14 @@
         Never got past {fmtPrice(info.price, index)}
       {:else}
         {fmtPrice(info.startPrice, index)} → {fmtPrice(info.price, index)}
-        <span class:up={info.up} class:down={!info.up}>{fmtPct(info.changePct)}</span>
+        <span class={info.up ? 'up' : 'down'}>{fmtPct(info.changePct)}</span>
       {/if}
     </p>
     <p class="span data"><span>{label}</span><span>{info.noRun ? info.date : `${info.startDate} – ${info.date}`}</span></p>
 
     <div class="actions">
       <button class="btn-primary" type="button" bind:this={retry} onclick={onretry}><Icon name="retry" size={18} />Fly again</button>
-      <div class="row" class:three={copyable}>
+      <div class={['row', { three: copyable }]}>
         <button class="btn-glass" type="button" onclick={onshare} disabled={sharing}><Icon name="share" size={17} />{sharing ? 'Preparing…' : 'Share'}</button>
         {#if copyable}<button class="btn-glass" type="button" onclick={oncopy}><Icon name="copy" size={17} />Copy</button>{/if}
         <button class="btn-glass" type="button" onclick={onstocks}>Charts</button>
@@ -114,7 +115,7 @@
   .best { margin-left: auto; font-size: 13px; color: var(--cream-3); }
   .pill {
     margin-left: auto; padding: 7px 12px; border-radius: 999px;
-    background: rgba(143, 240, 196, 0.14); border: 1px solid rgba(143, 240, 196, 0.4); color: var(--jade);
+    background: rgba(255, 178, 140, 0.14); border: 1px solid rgba(255, 178, 140, 0.4); color: var(--rim);
     font-weight: 700; font-size: 13px;
   }
   .chart { position: relative; padding: 4px 0; }
