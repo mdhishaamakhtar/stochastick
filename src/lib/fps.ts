@@ -12,7 +12,7 @@ export class FpsMeter {
     this.frames.push(ms);
     this.elapsed += ms;
     if (this.elapsed < 1000) return;
-    const sorted = this.frames.sort((a, b) => a - b);
+    const sorted = this.frames.toSorted((a, b) => a - b);
     const worst = sorted[Math.floor(sorted.length * 0.99)]!;
     const late = sorted.filter((f) => f > 24).length;
     this.el.textContent = `${Math.round(sorted.length / (this.elapsed / 1000))} fps · p99 ${worst.toFixed(1)}ms · late ${late} · Q${quality}`;

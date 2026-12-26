@@ -75,7 +75,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function fetchCandles(yahoo: string, tf: Timeframe): Promise<Candle[]> {
   const { range, interval } = TF_PARAMS[tf];
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahoo)}?range=${range}&interval=${interval}`;
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (stochastick data pipeline)' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = await res.json();
   const result = json?.chart?.result?.[0];
@@ -104,7 +104,7 @@ function adjustCorporateActions(symbol: string, candles: Candle[]): Candle[] {
     const cut = Date.parse(`${at}T00:00:00+05:30`) / 1000;
     // The reset shows up as an opening gap, or (on weekly bars that straddle
     // the date) inside a single bar.
-    const near = candles.map((k, i) => i).filter((i) => i > 0 && Math.abs(candles[i]!.t - cut) < 8 * 86400);
+    const near = [...candles.keys()].filter((i) => i > 0 && Math.abs(candles[i]!.t - cut) < 8 * 86400);
     const i = near.find((i) => Math.abs(candles[i]!.o / candles[i - 1]!.c - 1) > 0.2)
       ?? near.find((i) => Math.abs(candles[i]!.c / candles[i]!.o - 1) > 0.2);
     if (i === undefined) continue; // already adjusted
@@ -130,7 +130,7 @@ function sparkline(candles: Candle[]): number[] {
   return closes.map((c) => Math.round(((c - min) / span) * 99));
 }
 
-async function main() {
+async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const stocks: StockMeta[] = [];
   for (const stock of UNIVERSE) {
@@ -144,10 +144,10 @@ async function main() {
           continue;
         }
         writeFileSync(`${OUT}/${fileSymbol(stock.symbol)}_${tf}.bin`, Buffer.from(encodeCandles(candles)));
-        meta.tfs[tf] = { n: candles.length, from: candles[0]!.t, to: candles[candles.length - 1]!.t };
+        meta.tfs[tf] = { n: candles.length, from: candles[0]!.t, to: candles.at(-1)!.t };
         if (tf === '1d') {
           meta.spark = sparkline(candles);
-          const last = candles[candles.length - 1]!.c;
+          const last = candles.at(-1)!.c;
           const monthAgo = candles[Math.max(0, candles.length - 22)]!.c;
           meta.last = Math.round(last * 100) / 100;
           meta.chg = Math.round((last / monthAgo - 1) * 10000) / 100;
@@ -165,4 +165,4 @@ async function main() {
   console.log(`\nmanifest: ${stocks.length} stocks`);
 }
 
-main();
+await main();

@@ -46,7 +46,7 @@ export function survival(level: Obstacle[]): number {
 
 /** 0 (easiest) to 99 (hardest) for each chart, ranked against all the others. */
 export function rankDifficulty(survivals: number[]): number[] {
-  const order = survivals.map((_, i) => i).sort((a, b) => survivals[b]! - survivals[a]! || a - b);
+  const order = [...survivals.keys()].sort((a, b) => survivals[b]! - survivals[a]! || a - b);
   const ranks = new Array<number>(survivals.length).fill(0);
   order.forEach((chart, place) => { ranks[chart] = Math.floor((place / survivals.length) * 100); });
   return ranks;

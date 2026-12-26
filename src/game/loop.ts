@@ -1,9 +1,10 @@
 import { PHYS_DT } from './constants.ts';
 
+/** `onFrame` may return false to hold a frame: no update, nothing drawn. */
 export function startLoop(
   update: (dt: number) => void,
   render: (alpha: number) => void,
-  onFrame: (delta: number) => void,
+  onFrame: (delta: number) => boolean | void,
 ) {
   let raf = 0;
   let last = performance.now();
@@ -17,7 +18,7 @@ export function startLoop(
     let delta = (now - last) / 1000;
     last = now;
     if (paused) return;
-    onFrame(delta);
+    if (onFrame(delta) === false) return;
     if (delta > 0.1) delta = 0.1;
     acc += delta;
     while (acc >= PHYS_DT) { update(PHYS_DT); acc -= PHYS_DT; }

@@ -1,63 +1,58 @@
 import type { GameState } from '../game/state.ts';
 import type { Obstacle } from '../game/level.ts';
 import {
-  BIRD_X, OBSTACLE_HALF_W, PHYS_DT, SCROLL_SPEED, FOG_NEAR, FOG_FAR, WORLD_H, GRAVITY,
+  BIRD_X, OBSTACLE_HALF_W, OBSTACLE_SPACING, PHYS_DT, SCROLL_SPEED, FOG_NEAR, FOG_FAR, WORLD_H, GRAVITY,
 } from '../game/constants.ts';
 import { prefersReducedMotion } from '../lib/motion.ts';
 import { renderFighter, type Fighter } from './fighters.ts';
+import { Motes } from './motes.ts';
+import { glowSprite, makeScenePaint, type ScenePaint } from './paint.ts';
+import { CORAL, CORAL_RGB, CREAM, JADE, JADE_RGB, RIM } from './palette.ts';
+import { traceTowers, type TowerLayer } from './skyline.ts';
+import { Trail } from './trail.ts';
 import type { View } from './view.ts';
 
-const JADE = '#8ff0c4';
-const CORAL = '#ff9d8f';
-const CREAM = '#fff3e6';
 const HEAD_W = 58; // fighter head width, world units
-
-interface Mote { x: number; y: number; vx: number; vy: number; life: number; ttl: number; r: number; color: string }
+const SQUASH = 0.16; // seconds of squash and stretch after a flap
+const FLASH = 0.32; // seconds of flash and shake after a crash
+const PULSE = 0.45; // seconds a cleared candle stays lit
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (e0: number, e1: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  const t = clamp01((x - e0) / (e1 - e0));
   return t * t * (3 - 2 * t);
 };
 const rgba = (r: number, g: number, b: number, a: number) => `rgba(${r | 0},${g | 0},${b | 0},${a})`;
 
-function glowSprite(color: string): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, color);
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
-  return c;
-}
-
+/** The Canvas 2D world: skyline, candle pillars, price line, fighter, ground. */
 export class Scene {
+  maxDpr = 2;
+  private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private dpr = 1;
-  maxDpr = 2;
+  // both set by resize(), which must run before the first draw
   private v!: View;
+  private paint!: ScenePaint;
+
   private fighter: Fighter = 'bull';
   private sprite: HTMLCanvasElement | null = null;
   private heights: number[] = [];
-  private glow = { jade: glowSprite('rgba(143,240,196,0.75)'), coral: glowSprite('rgba(255,157,143,0.75)'), cream: glowSprite('rgba(255,236,220,0.8)') };
+  private glow = { jade: glowSprite(JADE_RGB, 0.75), coral: glowSprite(CORAL_RGB, 0.75), cream: glowSprite('255,236,220', 0.8) };
+  private motes = new Motes();
+  private trail = new Trail();
+  private best = 0;
+  private bestLabel: HTMLCanvasElement | null = null;
 
-  private motes: Mote[] = Array.from({ length: 96 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, ttl: 1, r: 2, color: CREAM }));
+  // effect timers, counting down in seconds
   private flapT = 0;
   private flashT = 0;
   private shakeT = 0;
+  private pulseT = 0;
+  private pulseAt = -1;
+  /** the idle bob's strength, eased out so the first flap doesn't jump */
+  private bob = 1;
   private fall: { y: number; vy: number; rot: number; vr: number } | null = null;
-  // Built once per size in local coordinates and placed with translate(),
-  // so drawing a candle allocates nothing per frame.
-  private bodyGrad: Record<'left' | 'right', CanvasGradient> | null = null;
-  private bandGrad: Record<'up' | 'down', CanvasGradient> | null = null;
-  private fogFar: CanvasGradient | null = null;
-  private fogNear: CanvasGradient | null = null;
-  private groundFill: CanvasGradient | null = null;
-  private groundGlow: CanvasGradient | null = null;
-
-  private canvas: HTMLCanvasElement;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -69,37 +64,10 @@ export class Scene {
     this.dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr);
     this.canvas.width = Math.round(v.w * this.dpr);
     this.canvas.height = Math.round(v.h * this.dpr);
+    this.paint = makeScenePaint(this.ctx, v);
+    this.trail.resize(this.ctx, v);
     this.sprite = null;
-    const w = OBSTACLE_HALF_W * 2 * v.scale;
-    const body = (lit: 'left' | 'right') => {
-      const g = this.ctx.createLinearGradient(0, 0, w, 0);
-      const [a, b, c] = lit === 'left' ? ['#4d2160', '#2e1239', '#1b0a25'] : ['#1b0a25', '#2e1239', '#4d2160'];
-      g.addColorStop(0, a); g.addColorStop(0.45, b); g.addColorStop(1, c);
-      return g;
-    };
-    const band = (r: number, g2: number, b: number) => {
-      const g = this.ctx.createLinearGradient(0, 0, 0, 1);
-      g.addColorStop(0, rgba(r, g2, b, 0.3));
-      g.addColorStop(1, rgba(r, g2, b, 0));
-      return g;
-    };
-    this.bodyGrad = { left: body('left'), right: body('right') };
-    this.bandGrad = { up: band(143, 240, 196), down: band(255, 157, 143) };
-    const fog = (top: number, bottom: number) => {
-      const g = this.ctx.createLinearGradient(0, top, 0, bottom);
-      g.addColorStop(0, 'rgba(255,214,196,0)');
-      g.addColorStop(0.55, 'rgba(255,214,196,1)');
-      g.addColorStop(1, 'rgba(255,214,196,0)');
-      return g;
-    };
-    this.fogFar = fog(v.ground - 300 * v.scale, v.ground - 30 * v.scale);
-    this.fogNear = fog(v.ground - 120 * v.scale, v.ground + 4);
-    this.groundFill = this.ctx.createLinearGradient(0, v.ground, 0, v.h);
-    this.groundFill.addColorStop(0, '#22102f');
-    this.groundFill.addColorStop(1, '#0d0616');
-    this.groundGlow = this.ctx.createRadialGradient(v.sunX, v.ground, 0, v.sunX, v.ground, v.w * 0.5);
-    this.groundGlow.addColorStop(0, 'rgba(255,186,150,1)');
-    this.groundGlow.addColorStop(1, 'rgba(255,186,150,0)');
+    this.bestLabel = null;
   }
 
   setFighter(f: Fighter): void {
@@ -112,152 +80,143 @@ export class Scene {
     const closes = obstacles.map((o) => o.candle.c);
     const lo = Math.min(...closes), hi = Math.max(...closes);
     this.heights = closes.map((c) => (hi > lo ? (c - lo) / (hi - lo) : 0.5));
-    this.fall = null;
+  }
+
+  /** Mark where the chart's best run ended (0 hides it). */
+  setBest(best: number): void {
+    if (best !== this.best) this.bestLabel = null;
+    this.best = best;
   }
 
   reset(): void {
     this.fall = null;
-    this.flashT = 0;
-    this.shakeT = 0;
-    for (const m of this.motes) m.life = 0;
+    this.flashT = this.shakeT = this.pulseT = 0;
+    this.bob = 1;
+    this.trail.clear();
+    this.motes.clear();
   }
 
   tick(dt: number): void {
-    if (this.flapT > 0) this.flapT -= dt;
-    if (this.flashT > 0) this.flashT -= dt;
-    if (this.shakeT > 0) this.shakeT -= dt;
-    for (const m of this.motes) {
-      if (m.life <= 0) continue;
-      m.life -= dt;
-      m.x += m.vx * dt;
-      m.y += m.vy * dt;
-      m.vy += 260 * dt;
-      m.vx *= 1 - dt * 1.5;
-    }
+    this.flapT = Math.max(0, this.flapT - dt);
+    this.flashT = Math.max(0, this.flashT - dt);
+    this.shakeT = Math.max(0, this.shakeT - dt);
+    this.pulseT = Math.max(0, this.pulseT - dt);
+    this.motes.tick(dt);
     const f = this.fall;
-    if (f) {
-      f.vy = Math.min(f.vy + GRAVITY * 0.9 * dt, 1400);
-      f.y += f.vy * dt;
-      f.rot += f.vr * dt;
-      const floor = WORLD_H - 22;
-      if (f.y > floor) { f.y = floor; f.vy *= -0.28; f.vr *= 0.5; if (Math.abs(f.vy) < 60) f.vy = 0; }
+    if (!f) return;
+    f.vy = Math.min(f.vy + GRAVITY * 0.9 * dt, 1400);
+    f.y += f.vy * dt;
+    f.rot += f.vr * dt;
+    const floor = WORLD_H - 22;
+    if (f.y > floor) { // bounce, losing most of the energy
+      f.y = floor;
+      f.vy *= -0.28;
+      f.vr *= 0.5;
+      if (Math.abs(f.vy) < 60) f.vy = 0;
     }
   }
 
+  /** Remember where the fighter is; called once per physics step in flight. */
+  track(scroll: number, birdY: number): void {
+    this.bob *= 1 - PHYS_DT * 14;
+    this.trail.track(scroll, birdY);
+  }
+
+  /** A candle was cleared: its ends light up as it slides past. */
+  onPass(index: number): void {
+    this.pulseT = PULSE;
+    this.pulseAt = index;
+  }
+
   onFlap(birdY: number): void {
-    this.flapT = 0.16;
-    const s = this.v.scale;
-    const x = (BIRD_X - 22) * s, y = this.v.offY + (birdY + 10) * s;
-    this.spawn(3, x, y, -70 * s, 30 * s, 40 * s, 50 * s, 0.5, 1.6 * s + 0.6, CREAM);
+    this.flapT = SQUASH;
+    const { scale: s, offY } = this.v;
+    this.motes.spawn({
+      count: 3, x: (BIRD_X - 22) * s, y: offY + (birdY + 10) * s,
+      vx: -70 * s, vy: 30 * s, spreadX: 40 * s, spreadY: 50 * s, ttl: 0.5, r: 1.6 * s + 0.6, color: CREAM,
+    });
   }
 
   onDeath(birdY: number, rot: number): void {
     const still = prefersReducedMotion();
     this.fall = { y: birdY, vy: -380, rot, vr: still ? 0 : 7 };
     if (still) return; // no shake, flash or burst: the drop and the card carry it
-    this.flashT = 0.32;
-    this.shakeT = 0.32;
-    const s = this.v.scale;
-    const x = BIRD_X * s, y = this.v.offY + birdY * s;
-    this.spawn(12, x, y, 0, -60 * s, 220 * s, 220 * s, 0.9, 2.4 * s + 0.6, CREAM);
-    this.spawn(8, x, y, 0, -60 * s, 200 * s, 200 * s, 0.8, 2.2 * s + 0.6, CORAL);
-    this.spawn(6, x, y, 0, -60 * s, 180 * s, 180 * s, 0.7, 2 * s + 0.6, JADE);
-  }
-
-  private spawn(n: number, x: number, y: number, vx: number, vy: number, sx: number, sy: number, ttl: number, r: number, color: string): void {
-    let k = 0;
-    for (const m of this.motes) {
-      if (k >= n) break;
-      if (m.life > 0) continue;
-      m.x = x; m.y = y;
-      m.vx = vx + (Math.random() - 0.5) * 2 * sx;
-      m.vy = vy + (Math.random() - 0.5) * 2 * sy;
-      m.ttl = m.life = ttl * (0.6 + Math.random() * 0.4);
-      m.r = r * (0.6 + Math.random() * 0.8);
-      m.color = color;
-      k++;
-    }
+    this.flashT = this.shakeT = FLASH;
+    const { scale: s, offY } = this.v;
+    const burst = (count: number, spread: number, ttl: number, r: number, color: string) => this.motes.spawn({
+      count, x: BIRD_X * s, y: offY + birdY * s,
+      vx: 0, vy: -60 * s, spreadX: spread * s, spreadY: spread * s, ttl, r: r * s + 0.6, color,
+    });
+    burst(12, 220, 0.9, 2.4, CREAM);
+    burst(8, 200, 0.8, 2.2, CORAL);
+    burst(6, 180, 0.7, 2, JADE);
   }
 
   draw(g: GameState, alpha: number, time: number, sun: number): void {
     const { ctx, v } = this;
     const s = v.scale;
-    const scroll = g.scrollX + (g.phase === 'playing' ? SCROLL_SPEED * alpha * PHYS_DT : 0);
+    // physics runs at 120 Hz: draw where things are now, between two steps
+    const ahead = g.phase === 'playing' ? alpha * PHYS_DT : 0;
+    const scroll = g.scrollX + SCROLL_SPEED * ahead;
+    const birdY = g.bird.y + g.bird.vy * ahead;
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, v.w, v.h);
     if (this.shakeT > 0) {
-      const a = (this.shakeT / 0.32) * 7;
-      ctx.translate((Math.random() - 0.5) * a, (Math.random() - 0.5) * a);
+      // a decaying swing, not noise: it reads as a blow at any frame rate
+      const k = this.shakeT / FLASH, a = k * k * 9 * Math.max(0.6, s);
+      ctx.translate(Math.sin(this.shakeT * 92) * a, Math.cos(this.shakeT * 71) * a * 0.7);
     }
 
     this.drawSkyline(scroll, sun);
-    this.drawObstacles(g.obstacles, scroll, sun);
+    this.drawBest(g.obstacles, scroll);
+    this.drawObstacles(g, scroll, sun);
     this.drawPriceLine(g, scroll);
-    this.drawMotes();
-    this.drawFighter(g, alpha, time);
+    if (!this.fall) this.trail.draw(ctx, v, scroll, birdY);
+    this.motes.draw(ctx);
+    this.drawFighter(g, birdY, time);
     this.drawGround(sun);
 
     if (this.flashT > 0) {
-      ctx.fillStyle = `rgba(255,232,214,${(this.flashT / 0.32) * 0.35})`;
+      ctx.fillStyle = `rgba(255,232,214,${(this.flashT / FLASH) * 0.35})`;
       ctx.fillRect(-20, -20, v.w + 40, v.h + 40);
     }
   }
 
   private drawSkyline(scroll: number, sun: number): void {
-    const { ctx, v, heights } = this;
-    const s = v.scale;
-    const n = heights.length;
-    if (!n) return;
-    // Irregular, like a real skyline: each tower's width, spacing and height
-    // jitter from a hash of its index, so the layer never reads as a fence.
-    const hash = (j: number) => {
-      const x = Math.sin(j * 127.1 + 311.7) * 43758.5453;
-      return x - Math.floor(x);
-    };
-    const layer = (par: number, sp: number, w: number, base: number, amp: number, stride: number, offset: number, color: string) => {
-      const shift = scroll * s * par;
-      const j0 = Math.floor(shift / sp) - 1;
+    const { ctx, v, heights, paint } = this;
+    const { scale: s, ground, w } = v;
+    if (!heights.length) return;
+    const towers = (parallax: number, color: string, layer: TowerLayer) => {
       ctx.fillStyle = color;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(1, 1.5 * s);
       ctx.beginPath();
-      for (let j = j0; j < j0 + v.w / sp + 3; j++) {
-        const r = hash(j + offset * 1000);
-        const hn = heights[((j * stride + offset) % n + n) % n]!;
-        const x = j * sp - shift + (r - 0.5) * sp * 0.5;
-        const tw = w * (0.7 + r * 0.7);
-        const hgt = (base + amp * (0.35 * hn + 0.65 * hash(j * 3 + offset))) * s;
-        ctx.rect(x, v.ground - hgt, tw, hgt + 2);
-        if (r > 0.35) {
-          ctx.moveTo(x + tw / 2, v.ground - hgt);
-          ctx.lineTo(x + tw / 2, v.ground - hgt - (6 + 10 * r) * s);
-        }
-      }
+      traceTowers(ctx, heights, layer, { width: w, ground, unit: s, shift: scroll * s * parallax });
       ctx.fill();
-      ctx.stroke();
     };
-    const fog = (gr: CanvasGradient, top: number, bottom: number, a: number) => {
-      ctx.globalAlpha = a;
-      ctx.fillStyle = gr;
-      ctx.fillRect(0, top, v.w, bottom - top);
+    const fog = (fill: CanvasGradient, top: number, bottom: number, alpha: number) => {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = fill;
+      ctx.fillRect(0, top, w, bottom - top);
       ctx.globalAlpha = 1;
     };
     const far = rgba(lerp(126, 172, sun), lerp(50, 72, sun), lerp(104, 122, sun), 0.6);
-    const mid = rgba(lerp(66, 94, sun), lerp(26, 35, sun), lerp(70, 87, sun), 1);
-    layer(0.14, 22 * s + 6, 11 * s + 2, 70, 230, 2, 0, far);
-    fog(this.fogFar!, v.ground - 300 * s, v.ground - 30 * s, 0.24 + 0.1 * sun);
-    layer(0.34, 46 * s + 10, 22 * s + 3, 30, 150, 3, 7, mid);
-    fog(this.fogNear!, v.ground - 120 * s, v.ground + 4, 0.16 + 0.08 * sun);
+    const near = rgba(lerp(66, 94, sun), lerp(26, 35, sun), lerp(70, 87, sun), 1);
+    towers(0.14, far, { spacing: 22 * s + 6, width: 11 * s + 2, base: 70, amp: 230, stride: 2, seed: 0 });
+    fog(paint.farFog, ground - 300 * s, ground - 30 * s, 0.24 + 0.1 * sun);
+    towers(0.34, near, { spacing: 46 * s + 10, width: 22 * s + 3, base: 30, amp: 150, stride: 3, seed: 7 });
+    fog(paint.nearFog, ground - 150 * s, ground, 0.3 + 0.12 * sun);
   }
 
-  private drawObstacles(obstacles: Obstacle[], scroll: number, sun: number): void {
-    const { ctx, v } = this;
+  private drawObstacles(g: GameState, scroll: number, sun: number): void {
+    const { obstacles } = g;
+    const { ctx, v, paint } = this;
     const s = v.scale;
     const w = OBSTACLE_HALF_W * 2 * s;
     const rimColor = `rgba(255,178,140,${0.5 + 0.35 * sun})`;
     const top = -v.offY / s - 40; // world y of the screen top (with shake margin)
-    for (const ob of obstacles) {
+    // only the last couple passed can still be on screen; a chart has thousands
+    for (let i = Math.max(0, g.nextObstacle - 2); i < obstacles.length; i++) {
+      const ob = obstacles[i]!;
       const wx = ob.x - scroll;
       if (wx < -OBSTACLE_HALF_W * 2) continue;
       if (wx > FOG_FAR + OBSTACLE_HALF_W) break;
@@ -274,17 +233,15 @@ export class Scene {
       // sun so the bright edge glides from one side to the other as a pillar
       // passes, instead of flipping in a single frame.
       const toSun = (v.sunX - (x0 + w / 2)) / (v.sunR * 2.5); // >0: sun is to the right
-      const right = Math.min(1, Math.max(0, 0.5 + toSun * 0.5));
+      const right = clamp01(0.5 + toSun * 0.5);
       ctx.save();
       ctx.translate(x0, 0);
       ctx.beginPath();
-      ctx.roundRect(0, yTop, w, topEnd - yTop, [0, 0, r, r]);
-      ctx.roundRect(0, botStart, w, v.ground - botStart + 2, [r, r, 0, 0]);
-      ctx.fillStyle = this.bodyGrad!.left;
-      ctx.fill();
-      ctx.globalAlpha = fade * right;
-      ctx.fillStyle = this.bodyGrad!.right;
-      ctx.fill();
+      ctx.roundRect(0, yTop, w, topEnd - yTop, paint.topRadii);
+      ctx.roundRect(0, botStart, w, v.ground - botStart + 2, paint.bottomRadii);
+      // most pillars are fully lit from one side, so most need only one fill
+      if (right < 1) { ctx.fillStyle = paint.pillarLitLeft; ctx.fill(); }
+      if (right > 0) { ctx.globalAlpha = fade * right; ctx.fillStyle = paint.pillarLitRight; ctx.fill(); }
       ctx.restore();
 
       const rw = Math.max(1.25, 1.6 * s);
@@ -300,8 +257,62 @@ export class Scene {
       ctx.globalAlpha = fade;
 
       this.drawCandle(ob, x0, w, topEnd, botStart);
+      if (this.pulseT > 0 && ob.index === this.pulseAt) this.drawPulse(x0, w, topEnd, botStart);
       ctx.globalAlpha = 1;
     }
+  }
+
+  private drawPulse(x0: number, w: number, topEnd: number, botStart: number): void {
+    const { ctx, v } = this;
+    const t = this.pulseT / PULSE; // 1 → 0
+    const gw = w * (2.6 - t * 0.6), gh = 58 * v.scale;
+    const x = x0 + w / 2 - gw / 2;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = t * t * 0.9;
+    ctx.drawImage(this.glow.cream, x, topEnd - gh / 2, gw, gh);
+    ctx.drawImage(this.glow.cream, x, botStart - gh / 2, gw, gh);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** A line of light across the sky where your best run on this chart ended. */
+  private drawBest(obstacles: Obstacle[], scroll: number): void {
+    const ob = this.best > 0 ? obstacles[this.best] : undefined;
+    if (!ob) return;
+    const { ctx, v } = this;
+    const wx = ob.x - OBSTACLE_SPACING / 2 - scroll;
+    if (wx < -80 || wx > FOG_FAR) return;
+    if (!this.bestLabel) this.bestLabel = this.makeBestLabel();
+    const label = this.bestLabel;
+    const lw = label.width / this.dpr, lh = label.height / this.dpr;
+    const x = wx * v.scale;
+    // above the horizon, and clear of the chart strip on wide screens
+    const y = Math.min(v.ground - 12, v.h - 116) - lh;
+    ctx.globalAlpha = 1 - smooth(FOG_NEAR, FOG_FAR, wx);
+    ctx.fillStyle = 'rgba(255,190,156,0.4)';
+    ctx.fillRect(x - 0.75, 0, 1.5, y - 6);
+    ctx.drawImage(label, x - lw / 2, y, lw, lh);
+    ctx.globalAlpha = 1;
+  }
+
+  private makeBestLabel(): HTMLCanvasElement {
+    const text = `BEST ${this.best}`, h = 24, font = '600 11.5px "Azeret Mono", monospace';
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d')!;
+    ctx.font = font;
+    const w = Math.ceil(ctx.measureText(text).width) + 20;
+    c.width = Math.round(w * this.dpr);
+    c.height = Math.round(h * this.dpr);
+    ctx.scale(this.dpr, this.dpr);
+    ctx.fillStyle = 'rgba(28,12,40,0.82)';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, w, h, h / 2);
+    ctx.fill();
+    ctx.font = font; // resizing the canvas cleared it
+    ctx.fillStyle = RIM;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, w / 2, h / 2 + 1);
+    return c;
   }
 
   /** The gap-facing ends carry the real candle: body length from |close − open|,
@@ -314,7 +325,7 @@ export class Scene {
     const body = Math.abs(c - o) / range;
     const upper = (h - Math.max(o, c)) / range;
     const lower = (Math.min(o, c) - l) / range;
-    const bandGrad = this.bandGrad![ob.bull ? 'up' : 'down'];
+    const bandGrad = ob.bull ? this.paint.bandUp : this.paint.bandDown;
     const solid = ob.bull ? JADE : CORAL;
     const band = (10 + 64 * body) * s;
     const cap = Math.max(3, 4.5 * s);
@@ -402,20 +413,7 @@ export class Scene {
     }
   }
 
-  private drawMotes(): void {
-    const { ctx } = this;
-    for (const m of this.motes) {
-      if (m.life <= 0) continue;
-      ctx.globalAlpha = Math.max(0, m.life / m.ttl);
-      ctx.fillStyle = m.color;
-      ctx.beginPath();
-      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  private drawFighter(g: GameState, alpha: number, time: number): void {
+  private drawFighter(g: GameState, birdY: number, time: number): void {
     const { ctx, v } = this;
     const s = v.scale;
     const headPx = HEAD_W * s;
@@ -423,13 +421,8 @@ export class Scene {
     const sp = this.sprite;
     const sw = (headPx * 136) / 128, sh = sw; // sprite carries a 4-unit rim pad per side
 
-    let y: number, rot: number;
-    if (this.fall) { y = this.fall.y; rot = this.fall.rot; }
-    else {
-      y = g.bird.y + (g.phase === 'playing' ? g.bird.vy * alpha * PHYS_DT : 0);
-      if (g.phase === 'ready') y += Math.sin(time * 3) * 7;
-      rot = g.bird.rot * 0.55;
-    }
+    const y = this.fall ? this.fall.y : birdY + Math.sin(time * 3) * 7 * this.bob;
+    const rot = this.fall ? this.fall.rot : g.bird.rot * 0.55;
     const x = BIRD_X * s;
     const py = v.offY + y * s;
 
@@ -443,7 +436,7 @@ export class Scene {
       ctx.stroke();
     }
 
-    const sq = this.flapT > 0 ? this.flapT / 0.16 : 0;
+    const sq = this.flapT / SQUASH;
     ctx.save();
     ctx.translate(x, py);
     ctx.rotate(rot);
@@ -455,11 +448,11 @@ export class Scene {
   private drawGround(sun: number): void {
     const { ctx, v } = this;
     if (v.ground >= v.h - 0.5) return;
-    ctx.fillStyle = this.groundFill!;
+    ctx.fillStyle = this.paint.ground;
     ctx.fillRect(-20, v.ground, v.w + 40, v.h - v.ground + 20);
     ctx.globalAlpha = 0.16 + 0.12 * sun;
-    ctx.fillStyle = this.groundGlow!;
-    ctx.fillRect(0, v.ground, v.w, Math.min(v.h - v.ground, 120));
+    ctx.fillStyle = this.paint.groundGlow;
+    ctx.fillRect(-20, v.ground, v.w + 40, v.h - v.ground + 20);
     ctx.globalAlpha = 1;
     ctx.fillStyle = `rgba(255,178,140,${0.28 + 0.2 * sun})`;
     ctx.fillRect(0, v.ground, v.w, 1);

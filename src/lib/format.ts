@@ -4,6 +4,10 @@ const IST = 'Asia/Kolkata';
 const dayFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: IST });
 const timeFmt = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: IST });
 
+// Built once: toLocaleString makes a new formatter on every call, and a price
+// is formatted on every candle passed.
+const priceFmt = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export const isIntraday = (tf: Timeframe): boolean => tf === '15m' || tf === '1h';
 
 export function fmtDate(t: number, tf: Timeframe): string {
@@ -13,7 +17,7 @@ export function fmtDate(t: number, tf: Timeframe): string {
 
 /** Rupees for stocks; indices are quoted in points, so no currency sign. */
 export function fmtPrice(p: number, index = false): string {
-  const n = p.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const n = priceFmt.format(p);
   return index ? n : `₹${n}`;
 }
 

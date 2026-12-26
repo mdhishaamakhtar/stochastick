@@ -4,7 +4,17 @@ export type Fighter = 'bull' | 'bear';
 const WHITE = '#fff1e2';
 const INK = '#1c0f1f'; // plum outline, shared with the dusk scene
 
-export function makeBullSprite(res = 1): HTMLCanvasElement {
+/** Draw a left-hand feature, then its mirror image. */
+function bothSides(ctx: CanvasRenderingContext2D, size: number, draw: () => void): void {
+  draw();
+  ctx.save();
+  ctx.translate(size, 0);
+  ctx.scale(-1, 1);
+  draw();
+  ctx.restore();
+}
+
+function makeBullSprite(res = 1): HTMLCanvasElement {
   const size = 128;
   const c = document.createElement('canvas');
   c.width = c.height = size * res;
@@ -20,9 +30,7 @@ export function makeBullSprite(res = 1): HTMLCanvasElement {
   const HORN_DARK = '#e6c3b4';
 
   // --- horns: filled tapered blades sweeping up and FORWARD (fight stance)
-  const horn = (sx: number) => {
-    ctx.save();
-    if (sx < 0) { ctx.translate(size, 0); ctx.scale(-1, 1); }
+  bothSides(ctx, size, () => {
     ctx.fillStyle = HORN;
     ctx.beginPath();
     ctx.moveTo(m - 30, m - 14); // thick base at the temple
@@ -42,10 +50,7 @@ export function makeBullSprite(res = 1): HTMLCanvasElement {
     ctx.moveTo(m - 27, m - 20);
     ctx.quadraticCurveTo(m - 44, m - 32, m - 43, m - 50);
     ctx.stroke();
-    ctx.restore();
-  };
-  horn(1);
-  horn(-1);
+  });
 
   // --- ears: pinned back and low (aggression)
   ctx.fillStyle = HIDE_DARK;
@@ -99,9 +104,7 @@ export function makeBullSprite(res = 1): HTMLCanvasElement {
   ctx.stroke();
 
   // --- eyes: narrowed slits glaring from under the brow
-  const eye = (sx: number) => {
-    ctx.save();
-    if (sx < 0) { ctx.translate(size, 0); ctx.scale(-1, 1); }
+  bothSides(ctx, size, () => {
     ctx.fillStyle = WHITE;
     ctx.beginPath();
     ctx.moveTo(m - 24, m - 8);
@@ -113,10 +116,7 @@ export function makeBullSprite(res = 1): HTMLCanvasElement {
     ctx.beginPath();
     ctx.arc(m - 13, m - 6.5, 3.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
-  };
-  eye(1);
-  eye(-1);
+  });
 
   // --- muzzle: broad and heavy, flared nostrils, hard mouth
   ctx.fillStyle = HIDE_DARK;
@@ -161,7 +161,7 @@ export function makeBullSprite(res = 1): HTMLCanvasElement {
   return c;
 }
 
-export function makeBearSprite(res = 1): HTMLCanvasElement {
+function makeBearSprite(res = 1): HTMLCanvasElement {
   const size = 128;
   const c = document.createElement('canvas');
   c.width = c.height = size * res;
@@ -176,9 +176,7 @@ export function makeBearSprite(res = 1): HTMLCanvasElement {
   const OUTLINE = INK;
 
   // --- ears: round, set wide and high
-  const ear = (sx: number) => {
-    ctx.save();
-    if (sx < 0) { ctx.translate(size, 0); ctx.scale(-1, 1); }
+  bothSides(ctx, size, () => {
     ctx.fillStyle = COAT;
     ctx.beginPath();
     ctx.arc(m - 30, m - 32, 14, 0, Math.PI * 2);
@@ -190,10 +188,7 @@ export function makeBearSprite(res = 1): HTMLCanvasElement {
     ctx.beginPath();
     ctx.arc(m - 29, m - 31, 7, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
-  };
-  ear(1);
-  ear(-1);
+  });
 
   // --- head: broad and heavy, wide cheeks, blunt jaw
   ctx.fillStyle = COAT;
@@ -234,9 +229,7 @@ export function makeBearSprite(res = 1): HTMLCanvasElement {
   ctx.stroke();
 
   // --- eyes: narrowed slits glaring from under the brow
-  const eye = (sx: number) => {
-    ctx.save();
-    if (sx < 0) { ctx.translate(size, 0); ctx.scale(-1, 1); }
+  bothSides(ctx, size, () => {
     ctx.fillStyle = WHITE;
     ctx.beginPath();
     ctx.moveTo(m - 24, m - 6);
@@ -248,10 +241,7 @@ export function makeBearSprite(res = 1): HTMLCanvasElement {
     ctx.beginPath();
     ctx.arc(m - 13, m - 4.5, 3.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
-  };
-  eye(1);
-  eye(-1);
+  });
 
   // --- muzzle: lighter patch with a big bear nose and a snarl
   ctx.fillStyle = MUZZLE;
@@ -298,9 +288,7 @@ export function makeBearSprite(res = 1): HTMLCanvasElement {
   ctx.ellipse(m, m + 40, 6.5, 3.2, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  const fang = (sx: number) => {
-    ctx.save();
-    if (sx < 0) { ctx.translate(size, 0); ctx.scale(-1, 1); }
+  bothSides(ctx, size, () => {
     ctx.fillStyle = WHITE;
     ctx.beginPath();
     ctx.moveTo(m - 10, m + 31.2);
@@ -309,10 +297,7 @@ export function makeBearSprite(res = 1): HTMLCanvasElement {
     ctx.quadraticCurveTo(m - 8.8, m + 34.5, m - 10, m + 31.2);
     ctx.closePath();
     ctx.fill();
-    ctx.restore();
-  };
-  fang(1);
-  fang(-1);
+  });
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.5;
   ctx.lineJoin = 'round';
@@ -320,7 +305,6 @@ export function makeBearSprite(res = 1): HTMLCanvasElement {
 
   return c;
 }
-
 
 const MAKERS: Record<Fighter, (res?: number) => HTMLCanvasElement> = {
   bull: makeBullSprite,

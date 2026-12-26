@@ -32,7 +32,7 @@
       <span class="data">{app.demo.name || 'NIFTY 50'}</span>
       <span class="data dim">{app.demo.date}</span>
       {#if app.demo.price}
-        <span class="data px" class:up={app.demo.up} class:down={!app.demo.up}>{fmtPrice(app.demo.price, true)}</span>
+        <span class={['data px', app.demo.up ? 'up' : 'down']}>{fmtPrice(app.demo.price, true)}</span>
       {/if}
     </div>
     <FighterToggle value={app.fighter} onchange={onfighter} />

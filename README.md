@@ -21,15 +21,16 @@ No backend, no accounts, no API keys at runtime — a fully static site that shi
 - Fair on every screen: a phone sees at least as much of the chart ahead as anyone else, and far candles dissolve into haze on wide screens
 - Crash and the card shows the real date you got rekt, the price move over your run, and your best; share it as an image
 - The landing page runs an autopilot through real NIFTY 50 history behind the title
-- Best scores are kept per stock × timeframe in `localStorage`
+- Best scores are kept per stock × timeframe in `localStorage`, and a line across the sky marks the one to beat
+- Add it to a phone's home screen and it opens full screen, like an app
 
 ## Tech Stack
 
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Svelte](https://img.shields.io/badge/Svelte-5-FF3E00?style=for-the-badge&logo=svelte&logoColor=white)](https://svelte.dev/)
 [![WebGL](https://img.shields.io/badge/WebGL-2-990000?style=for-the-badge&logo=webgl&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Vitest](https://img.shields.io/badge/Vitest-4-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Vitest](https://img.shields.io/badge/Vitest-5-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
 [![Canvas](https://img.shields.io/badge/Canvas-2D-FDE047?style=for-the-badge&logo=html5&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API)
 [![Vercel](https://img.shields.io/badge/Vercel-static-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://vercel.com/)
 [![License](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](https://www.gnu.org/licenses/gpl-3.0)
@@ -41,18 +42,18 @@ npm install
 npm run dev
 ```
 
-Then open the URL Vite prints (default [http://localhost:5173](http://localhost:5173)).
+Needs Node 22.18 or newer. Then open the URL Vite prints (default [http://localhost:5173](http://localhost:5173)).
 
 ## Dev
 
 ```bash
 npm run dev          # local dev server
-npm test             # Vitest: physics, level generation, codec round-trip, collision, state machine
-npm run build        # tsc --noEmit && vite build -> dist/
+npm test             # Vitest: physics, level generation, codec, collision, state machine, frame pacing
+npm run build        # svelte-check && vite build -> dist/
 npm run fetch-data   # re-pull candle data from Yahoo Finance -> public/data/*.bin + manifest.json
 ```
 
-The production build is about 37 kB gzipped of JS plus 4 kB of CSS; fonts are self-hosted and the market data ships as compact binary files.
+The production build is about 44 kB gzipped of JS plus 5 kB of CSS; fonts are self-hosted and the market data ships as compact binary files.
 
 ## How It Works
 
@@ -83,16 +84,25 @@ src/
   game/               # pure game logic: physics, level, collision, state, loop, autopilot, audio
   render/
     sky.ts            # WebGL2 dusk sky shader
-    scene.ts          # Canvas 2D world: skyline, candle monoliths, price line, fighter, particles
+    scene.ts          # Canvas 2D world: candle monoliths, price line, fighter, ground
+    skyline.ts        # the distant towers, shared with the share card
+    trail.ts          # the light behind the fighter
+    motes.ts          # particles
+    paint.ts          # gradients and glows, built once per screen size
+    palette.ts        # dusk colours
     view.ts           # world → screen mapping (fair look-ahead)
     fighters.ts       # bull and bear heads, lit for dusk
     postcard.ts       # share card and OG image
-  lib/                # engine (canvases + clock), app state, formatting, storage
+  lib/                # engine (canvases + clock), render quality, app state, formatting, storage
   ui/                 # Landing, Picker, Hud, DeathCard, FighterToggle, Icon
 scripts/
   fetch-data.ts       # Yahoo Finance → public/data/*.bin + manifest.json (with split/demerger fixes)
   og-image.html       # dev-only OG image renderer
 ```
+
+## Controls
+
+Tap, click, Space, W or the up arrow to fly. Escape pauses a run, and leaves it when paused. R, Space or Enter flies again after a crash. Add `?fps` to the URL for a frame-rate readout.
 
 ## Data
 

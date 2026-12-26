@@ -27,8 +27,8 @@
   let query = $state('');
   let sort = $state<ChartSort>(getSort());
 
-  const SORT_LABEL: Record<ChartSort, string> = { default: 'Default order', easiest: 'Easiest first', hardest: 'Hardest first' };
-  const NEXT_SORT: Record<ChartSort, ChartSort> = { default: 'easiest', easiest: 'hardest', hardest: 'default' };
+  const SORT_LABEL = { default: 'Default order', easiest: 'Easiest first', hardest: 'Hardest first' } as const satisfies Record<ChartSort, string>;
+  const NEXT_SORT = { default: 'easiest', easiest: 'hardest', hardest: 'default' } as const satisfies Record<ChartSort, ChartSort>;
 
   const stocks = $derived(app.manifest?.stocks ?? []);
   const visible = $derived.by(() => {
@@ -45,9 +45,9 @@
       ].filter((g) => g.items.length);
     }
     const dir = sort === 'easiest' ? 1 : -1;
-    const ranked = [...visible].sort((a, b) => dir * ((a.tfs[tf]?.d ?? 0) - (b.tfs[tf]?.d ?? 0)));
+    const ranked = visible.toSorted((a, b) => dir * ((a.tfs[tf]?.d ?? 0) - (b.tfs[tf]?.d ?? 0)));
     const tiers = TIERS.map((title) => ({ title, items: ranked.filter((s) => tierFor(s, tf) === title) }));
-    return (dir > 0 ? tiers : tiers.reverse()).filter((g) => g.items.length);
+    return (dir > 0 ? tiers : tiers.toReversed()).filter((g) => g.items.length);
   });
 
   function cycleSort() {
@@ -106,11 +106,11 @@
   <div class="controls">
     <label class="search">
       <Icon name="search" size={18} />
-      <input type="search" placeholder="Search 54 stocks and indices" bind:value={query} onkeydown={onSearchKey} autocomplete="off" spellcheck="false" aria-label="Search stocks" />
+      <input type="search" placeholder="Search {stocks.length || 54} stocks and indices" bind:value={query} onkeydown={onSearchKey} autocomplete="off" spellcheck="false" aria-label="Search stocks" />
     </label>
     <div class="track tfs" role="radiogroup" aria-label="Timeframe">
       {#each TIMEFRAMES as t (t)}
-        <button type="button" role="radio" aria-checked={tf === t} tabindex={tf === t ? 0 : -1} class:on={tf === t} onclick={() => (tf = t)} onkeydown={onTfKey}>{TF_SHORT[t]}</button>
+        <button type="button" role="radio" aria-checked={tf === t} tabindex={tf === t ? 0 : -1} class={{ on: tf === t }} onclick={() => (tf = t)} onkeydown={onTfKey}>{TF_SHORT[t]}</button>
       {/each}
     </div>
     <div class="noteline">
@@ -125,13 +125,12 @@
     {#each groups as g (g.title)}
       <h3>{g.title}</h3>
       {#each g.items as s (s.symbol)}
-        {@const best = bests.get(s.symbol) ?? 0}
-        {@const up = (s.chg ?? 0) >= 0}
-        {@const tier = tierFor(s, tf)}
+        {const best = $derived(bests.get(s.symbol) ?? 0)}
+        {const up = $derived((s.chg ?? 0) >= 0)}
+        {const tier = $derived(tierFor(s, tf))}
         <button
           type="button"
-          class="row"
-          class:loading={app.loading === s.symbol}
+          class={['row', { loading: app.loading === s.symbol }]}
           aria-busy={app.loading === s.symbol}
           onpointerenter={(e) => { if (e.pointerType === 'mouse') preloadCandles(s.symbol, tf); }}
           onpointerdown={() => preloadCandles(s.symbol, tf)}
@@ -143,11 +142,11 @@
             <span class="name">{#if tier}<span class="tier" data-tier={tier}><i></i><i></i><i></i><i></i>{tier}</span>{/if}{s.name}</span>
           </span>
           <svg class="spark" viewBox="0 0 72 28" preserveAspectRatio="none" aria-hidden="true">
-            <path d={linePath(s.spark.map((v) => v / 99), 72, 28, 3)} class:up class:down={!up} />
+            <path d={linePath(s.spark.map((v) => v / 99), 72, 28, 3)} class={up ? 'up' : 'down'} />
           </svg>
           <span class="quote">
             {#if s.last}<span class="data px">{fmtPrice(s.last, s.index)}</span>{/if}
-            {#if s.chg !== undefined}<span class="data chg"><span class:up class:down={!up}>{fmtPct(s.chg)}</span> <abbr title="over the last month">1M</abbr></span>{/if}
+            {#if s.chg !== undefined}<span class="data chg"><span class={up ? 'up' : 'down'}>{fmtPct(s.chg)}</span> <abbr title="over the last month">1M</abbr></span>{/if}
           </span>
         </button>
       {/each}
@@ -185,7 +184,7 @@
   .search input::-webkit-search-cancel-button { display: none; }
 
   .tfs button { height: calc(var(--h-control) - 8px); font-weight: 600; font-size: 14px; color: var(--cream-3); transition: background-color 160ms var(--ease), color 160ms var(--ease); }
-  .tfs button:hover { color: var(--cream); }
+  @media (hover: hover) { .tfs button:hover { color: var(--cream); } }
   .tfs button.on { background: var(--cream); color: #2a1236; }
   .noteline { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: -4px; }
   .note { font-size: 12.5px; color: var(--cream-3); padding: 0 4px; }
@@ -196,7 +195,7 @@
     font-size: 12.5px; font-weight: 600; color: var(--cream-2);
     transition: color 140ms var(--ease);
   }
-  .sort:hover { color: var(--cream); }
+  @media (hover: hover) { .sort:hover { color: var(--cream); } }
 
   .list { flex: 1; overflow-y: auto; padding: 4px calc(var(--pad) - 8px) max(var(--pad), env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
   h3 { font-size: 12.5px; font-weight: 600; color: var(--cream-3); padding: 20px 8px 6px; }
@@ -205,7 +204,7 @@
     min-height: 64px; padding: 8px; border-radius: var(--r-control); text-align: left;
     transition: background-color 140ms var(--ease), opacity 160ms var(--ease);
   }
-  .row:hover { background: var(--glass-hover); }
+  @media (hover: hover) { .row:hover { background: var(--glass-hover); } }
   .row:active { background: var(--glass-press); }
   .row.loading { background: var(--glass-press); }
   .row.loading .sym::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 8px; border-radius: 50%; background: var(--rim); vertical-align: middle; animation: pulse 0.8s ease-in-out infinite alternate; }

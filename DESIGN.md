@@ -101,6 +101,8 @@ Corners follow what they sit in: 28 for panels, 16 for controls, 12 for items in
 - **Segmented track:** 4px padding, the selected segment is solid cream. Timeframes are a radio group with arrow keys.
 - **Picker row:** ticker in mono, tier and name, one-month sparkline, price, and a one-month change labelled 1M. Only the row being loaded reacts.
 - **Difficulty tier:** four small bars plus the word (Easy, Medium, Hard, Brutal), in rim. Never jade or coral: difficulty is not a price direction.
+- **Best line:** a thin rim line across the sky with a `BEST n` pill marks where the chart's best run ended. Pass it and the score turns rim for the rest of the run.
+- **Flight feedback:** a warm trail follows the fighter's real path, and a cleared candle's ends light up cream. A crash freezes the world for 70ms, then flashes and swings. Reduced motion drops the freeze, flash and swing.
 - **Death card:** carries the score, the run's chart and the sharing actions, so the HUD's score and chart step aside while it is up. Retry ignores input for its first 500ms.
 
 ## Do's and Don'ts
