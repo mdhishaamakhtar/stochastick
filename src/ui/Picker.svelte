@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { fade, fly } from 'svelte/transition';
+  import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { app } from '../lib/app.svelte.ts';
   import { preloadCandles } from '../data/load.ts';
@@ -88,7 +88,6 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="scrim" transition:fade={{ duration: 220 }}></div>
 <section
   class="sheet glass-strong"
   aria-label="Pick a chart"
@@ -157,11 +156,10 @@
 </section>
 
 <style>
-  .scrim { position: fixed; inset: 0; background: linear-gradient(180deg, rgba(12, 6, 24, 0.1), rgba(12, 6, 24, 0.45)); }
   .sheet {
-    position: fixed;
-    left: 0; right: 0; bottom: 0;
-    top: max(12px, env(safe-area-inset-top));
+    position: absolute;
+    left: 0; right: 0; bottom: calc(-1 * var(--bleed-bottom)); /* rows slide under Safari's toolbar */
+    top: calc(env(safe-area-inset-top) + 12px);
     border-radius: var(--r-panel) var(--r-panel) 0 0;
     border-bottom: 0;
     display: flex; flex-direction: column;
@@ -197,7 +195,7 @@
   }
   @media (hover: hover) { .sort:hover { color: var(--cream); } }
 
-  .list { flex: 1; overflow-y: auto; padding: 4px calc(var(--pad) - 8px) max(var(--pad), env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
+  .list { flex: 1; overflow-y: auto; padding: 4px calc(var(--pad) - 8px) calc(var(--edge-bottom) + var(--bleed-bottom)); -webkit-overflow-scrolling: touch; }
   h3 { font-size: 12.5px; font-weight: 600; color: var(--cream-3); padding: 20px 8px 6px; }
   .row {
     width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 64px 96px; align-items: center; gap: 12px;
@@ -241,5 +239,15 @@
       left: 50%; right: auto; width: var(--w-sheet); transform: translateX(-50%);
       top: 6vh; bottom: 6vh; border-radius: var(--r-panel); border-bottom: 1px solid var(--line);
     }
+  }
+
+  /* a phone on its side: use the full height, and one row of controls */
+  @media (max-height: 500px) and (min-width: 600px) {
+    .sheet {
+      width: min(760px, 100% - 2 * var(--gutter)); left: 50%; right: auto; transform: translateX(-50%);
+      top: 8px; bottom: calc(-1 * var(--bleed-bottom)); border-radius: var(--r-panel) var(--r-panel) 0 0; border-bottom: 0;
+    }
+    .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .noteline { grid-column: 1 / -1; }
   }
 </style>

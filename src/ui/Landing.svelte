@@ -43,14 +43,14 @@
 
 <style>
   .landing {
-    position: fixed; inset: 0;
+    position: absolute; inset: 0;
     display: grid;
     grid-template-rows: 1fr auto;
-    padding: max(var(--pad), env(safe-area-inset-top)) var(--gutter) max(var(--pad), env(safe-area-inset-bottom));
+    padding: var(--edge-top) var(--gutter) var(--edge-bottom);
     pointer-events: none;
   }
   .landing > * { pointer-events: auto; }
-  .mute { position: absolute; top: max(var(--pad), env(safe-area-inset-top)); right: var(--gutter); }
+  .mute { position: absolute; top: var(--edge-top); right: var(--gutter); }
 
   .hero { align-self: start; text-align: center; padding-top: clamp(40px, 9vh, 96px); pointer-events: none; position: relative; isolation: isolate; }
   /* a pool of dusk, so the demo's pillars and price line pass behind the copy */
@@ -93,5 +93,14 @@
 
   @media (min-width: 900px) {
     .hero { padding-top: 10vh; }
+  }
+
+  /* a phone on its side: the title beside the panel, not above it */
+  @media (max-height: 500px) and (min-width: 600px) {
+    .landing { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 360px); gap: 24px; align-items: center; }
+    .hero { align-self: center; padding-top: 0; }
+    .hero::before { bottom: -72px; width: 100%; }
+    h1 { font-size: clamp(46px, 8.4vw - 10px, 80px); }
+    .mute { right: auto; left: var(--gutter); }
   }
 </style>

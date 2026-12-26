@@ -286,7 +286,7 @@ export class Scene {
     const lw = label.width / this.dpr, lh = label.height / this.dpr;
     const x = wx * v.scale;
     // above the horizon, and clear of the chart strip on wide screens
-    const y = Math.min(v.ground - 12, v.h - 116) - lh;
+    const y = Math.min(v.ground - 12, v.bottom - 116) - lh;
     ctx.globalAlpha = 1 - smooth(FOG_NEAR, FOG_FAR, wx);
     ctx.fillStyle = 'rgba(255,190,156,0.4)';
     ctx.fillRect(x - 0.75, 0, 1.5, y - 6);

@@ -84,7 +84,7 @@ Three voices, each with one job. Gloock is for the moments: wordmark, score, tit
 
 ## Layout
 
-Every floating surface is a panel, 400px wide at most with 16px inside and 12px between blocks. The picker is a full-height sheet on phones and a 560px floating sheet from 720px. Side gutters respect the safe area, and portrait and landscape are both first-class. Interactive heights come in three sizes only: 56 primary, 48 control, 44 icon.
+Every floating surface is a panel, 400px wide at most with 16px inside and 12px between blocks. The picker is a full-height sheet on phones and a 560px floating sheet from 720px. Side gutters respect the safe area, and portrait and landscape are both first-class. The world always reaches the physical edges of the screen, behind Safari's bars and the status bar alike, so nothing may be `position: fixed` and full-screen layers use `.stage` (`src/lib/stage.ts` explains why). Controls stay clear of the status bar with `--edge-top`. On a phone held sideways, panels sit side by side instead of stacking. Interactive heights come in three sizes only: 56 primary, 48 control, 44 icon.
 
 ## Elevation & Depth
 

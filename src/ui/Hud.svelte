@@ -71,10 +71,10 @@
      the score and chart step aside because the card repeats them */
   /* Blur over a canvas that changes every frame is the most expensive thing
      a phone can do, so the HUD trades frost for denser plum during play. */
-  .hud { position: fixed; inset: 0; pointer-events: none; z-index: 2; --frost: none; --glass: rgba(28, 12, 40, 0.8); }
+  .hud { position: absolute; inset: 0; pointer-events: none; z-index: 2; --frost: none; --glass: rgba(28, 12, 40, 0.8); }
   .hud button { pointer-events: auto; }
   .top {
-    position: absolute; left: var(--gutter); right: var(--gutter); top: max(var(--pad), env(safe-area-inset-top));
+    position: absolute; left: var(--gutter); right: var(--gutter); top: var(--edge-top);
     display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   }
   /* Pinned to the screen's centre, independent of how many buttons sit on
@@ -103,7 +103,7 @@
   }
 
   .ready {
-    position: absolute; left: 50%; bottom: calc(max(var(--pad), env(safe-area-inset-bottom)) + 104px);
+    position: absolute; left: 50%; bottom: calc(var(--edge-bottom) + 104px);
     transform: translateX(-50%);
     display: flex; align-items: center; gap: 8px;
   }
@@ -123,7 +123,7 @@
 
   .strip {
     position: absolute; left: 50%; transform: translateX(-50%);
-    bottom: max(var(--pad), env(safe-area-inset-bottom));
+    bottom: var(--edge-bottom);
     width: min(var(--w-panel), calc(100% - 2 * var(--gutter)));
     gap: 8px; box-shadow: none;
   }
@@ -139,5 +139,16 @@
     background: var(--cream);
     box-shadow: 0 0 0 4px rgba(255, 178, 140, 0.28), 0 2px 8px rgba(12, 4, 20, 0.4);
     transition: translate 220ms var(--ease);
+  }
+
+  /* a phone on its side: one slim line, so it hides less of the flight */
+  @media (max-height: 500px) and (min-width: 600px) {
+    .score { font-size: 56px; }
+    .strip { width: min(560px, calc(100% - 2 * var(--gutter))); padding: 7px 16px; flex-direction: row; align-items: center; gap: 16px; border-radius: 22px; }
+    .row { display: contents; }
+    .date { white-space: nowrap; }
+    .chart { flex: 1; min-width: 0; order: 1; }
+    .px { order: 2; }
+    .ready { bottom: calc(var(--edge-bottom) + 58px); }
   }
 </style>

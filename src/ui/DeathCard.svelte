@@ -102,8 +102,7 @@
 
 <style>
   .overlay {
-    position: fixed; inset: 0; display: grid; place-items: center; padding: var(--gutter);
-    background: radial-gradient(120% 80% at 50% 60%, rgba(12, 6, 24, 0.15), rgba(12, 6, 24, 0.55));
+    position: absolute; inset: 0; display: grid; place-items: center; padding: var(--gutter);
   }
   .card { padding-top: 22px; }
   .card > :not(.actions) { margin-inline: 4px; }
@@ -134,4 +133,25 @@
   .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .row .btn-glass { padding: 0 10px; }
+
+  /* a phone on its side: the result beside the chart and buttons, not above */
+  @media (max-height: 500px) and (min-width: 600px) {
+    .card {
+      width: min(720px, 100% - 2 * (var(--h-icon) + 8px)); padding-top: var(--pad); /* clear of the round buttons */
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; align-items: center;
+      grid-template-areas: 'head chart' 'score chart' 'move actions' 'span actions';
+    }
+    .head { grid-area: head; }
+    h2 { font-size: 22px; }
+    .scoreline { grid-area: score; }
+    .score { font-size: 68px; }
+    .chart { grid-area: chart; }
+    .move { grid-area: move; align-self: end; }
+    .span { grid-area: span; align-self: start; margin-top: 0; }
+    .actions { grid-area: actions; margin-top: 0; }
+  }
+  @media (max-height: 500px) and (min-width: 600px) and (max-width: 760px) {
+    .row :global(svg) { display: none; }
+    .move, .span { font-size: 11.5px; }
+  }
 </style>

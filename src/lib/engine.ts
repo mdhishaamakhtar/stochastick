@@ -7,7 +7,7 @@ import { createGame, stepGame, tapGame, type GameState } from '../game/state.ts'
 import { startLoop } from '../game/loop.ts';
 import { shouldFlap } from '../game/autopilot.ts';
 import * as audio from '../game/audio.ts';
-import { Sky } from '../render/sky.ts';
+import { Sky, skyTop } from '../render/sky.ts';
 import { Scene } from '../render/scene.ts';
 import { computeView, sunY, type View } from '../render/view.ts';
 import type { Fighter } from '../render/fighters.ts';
@@ -16,6 +16,7 @@ import { downsample, fmtDate } from './format.ts';
 import { onReducedMotionChange, prefersReducedMotion } from './motion.ts';
 import { FpsMeter } from './fps.ts';
 import { QualityGovernor } from './quality.ts';
+import { stageBleed } from './stage.ts';
 import { getBest, setBest } from './storage.ts';
 
 const DEMO_SYMBOL = 'NIFTY50';
@@ -28,6 +29,7 @@ const HIT_STOP = 0.07; // seconds the world freezes on impact
  * player flies the chosen chart. Writes what the UI needs into `app`.
  */
 export class Engine {
+  private stage: HTMLElement; // any full-stage layer, for measuring
   private sky: Sky;
   private scene: Scene;
   private view!: View;
@@ -41,13 +43,13 @@ export class Engine {
   private deathTimer = 0;
   private time = 0;
   private sun = 0.55;
+  private backdrop = '';
   private suspended = false;
   /** reduced motion: the demo is a still frame, so the clock stays stopped */
   private demoHeld = false;
   /** the picker sheet hides the demo, so nothing needs drawing behind it */
   private covered = false;
   private capped = false;
-  private resizeQueued = false;
   /** seconds left of the freeze on impact */
   private hold = 0;
   private governor = new QualityGovernor((tier) => {
@@ -62,18 +64,15 @@ export class Engine {
   private shownCandle = -1;
 
   constructor(skyCanvas: HTMLCanvasElement, sceneCanvas: HTMLCanvasElement) {
+    this.stage = skyCanvas;
     this.sky = new Sky(skyCanvas);
     this.scene = new Scene(sceneCanvas);
     this.scene.setFighter(app.fighter);
     preloadCandles(DEMO_SYMBOL, DEMO_TF); // alongside the manifest, not after it
     this.resize();
-    // Browsers fire a burst of these (rotation, a collapsing URL bar) and each
-    // one reallocates both canvases, so take only the last per frame.
-    window.addEventListener('resize', () => {
-      if (this.resizeQueued) return;
-      this.resizeQueued = true;
-      requestAnimationFrame(() => { this.resizeQueued = false; this.resize(); });
-    });
+    // Watch the canvas, not the window: iOS settles the real height a moment
+    // after launch. This also runs at most once per frame, before it is painted.
+    new ResizeObserver(() => this.resize()).observe(skyCanvas);
     this.loop = startLoop(
       (dt) => this.update(dt),
       (alpha) => this.render(alpha, (this.skyDue = !this.skyDue)),
@@ -96,7 +95,9 @@ export class Engine {
   }
 
   resize(): void {
-    this.view = computeView(window.innerWidth, window.innerHeight);
+    const { clientWidth, clientHeight } = this.stage;
+    const bleed = stageBleed();
+    this.view = computeView(clientWidth, clientHeight - bleed.top - bleed.bottom, bleed);
     this.sky.resize(this.view.w, this.view.h);
     this.scene.resize(this.view);
     this.render(0);
@@ -363,5 +364,15 @@ export class Engine {
     const time = prefersReducedMotion() ? 0 : this.time;
     if (drawSky) this.sky.render(time, this.sun, v.ground, drift, v.sunX, sunY(v, this.sun), v.sunR);
     if (g) this.scene.draw(g, alpha, time, this.sun);
+    this.matchBackdrop();
+  }
+
+  /** iOS tints its status bar strip with the page's background, so keep that
+   *  the colour of the sky behind it and the strip disappears. */
+  private matchBackdrop(): void {
+    const color = skyTop(this.sun);
+    if (color === this.backdrop) return;
+    this.backdrop = color;
+    document.body.style.backgroundColor = color;
   }
 }

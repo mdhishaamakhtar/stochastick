@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { fly } from 'svelte/transition';
+  import { fade, fly } from 'svelte/transition';
   import { app, type Screen } from './lib/app.svelte.ts';
   import { Engine } from './lib/engine.ts';
   import { loadCandles, loadManifest } from './data/load.ts';
@@ -183,16 +183,18 @@
 
 <svelte:window onkeydown={onKey} />
 
-<canvas class="layer sky" bind:this={skyCanvas} aria-hidden="true"></canvas>
+<canvas class="stage sky" bind:this={skyCanvas} aria-hidden="true"></canvas>
 <canvas
-  class="layer scene"
+  class="stage scene"
   bind:this={sceneCanvas}
   aria-label={app.screen === 'game' ? 'Game. Tap, click or press Space to fly.' : undefined}
   aria-hidden={app.screen !== 'game'}
   onpointerdown={(e) => { if (app.screen === 'game' && e.button === 0) { e.preventDefault(); engine.tap(); } }}
 ></canvas>
 
-<div class={['veil', { on: veil }]}></div>
+{#if app.screen === 'picker'}<div class="stage scrim picker" transition:fade={{ duration: 220 }}></div>{/if}
+{#if app.death}<div class="stage scrim death" transition:fade={{ duration: 260 }}></div>{/if}
+<div class={['stage veil', { on: veil }]}></div>
 
 <div class="ui">
   {#if app.failed}
@@ -219,13 +221,13 @@
 
 <style>
   .failed {
-    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
     width: min(var(--w-panel), calc(100% - 2 * var(--gutter))); text-align: center;
   }
   .failed h2 { font-family: var(--font-display); font-weight: 400; font-size: 26px; }
   .failed p { color: var(--cream-2); margin-bottom: 8px; }
   .toast {
-    position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    position: absolute; left: 50%; bottom: max(24px, var(--edge-bottom)); transform: translateX(-50%);
     padding: 14px var(--pad); border-radius: var(--r-control); font-size: 14px; font-weight: 500;
     width: max-content; max-width: min(var(--w-panel), calc(100% - 2 * var(--gutter))); text-align: center;
   }

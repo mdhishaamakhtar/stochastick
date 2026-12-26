@@ -101,6 +101,13 @@ void main() {
   outColor = vec4(col, 1.0);
 }`;
 
+const TOP_NIGHT = [10, 8, 32] as const; // the ramps' first stops, above
+const TOP_GOLD = [26, 18, 62] as const;
+
+/** The sky's colour at its very top, as a CSS colour. */
+export const skyTop = (sun: number): string =>
+  `rgb(${TOP_NIGHT.map((c, i) => Math.round(c + (TOP_GOLD[i]! - c) * sun)).join(' ')})`;
+
 export class Sky {
   private gl: WebGL2RenderingContext | null;
   private u: Record<string, WebGLUniformLocation | null> = {};
